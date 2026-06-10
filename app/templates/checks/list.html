@@ -1,0 +1,115 @@
+{% extends 'base.html' %}
+{% block title %}Checks{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h5 class="mb-0"><i class="fas fa-tasks mr-2"></i>Health Checks</h5>
+  <a href="{{ url_for('checks.new') }}" class="btn btn-primary btn-sm">
+    <i class="fas fa-plus mr-1"></i>New Check
+  </a>
+</div>
+
+{% if checks %}
+<div class="card shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-hover mb-0">
+      <thead class="thead-light">
+        <tr>
+          <th>Name</th>
+          <th>Application</th>
+          <th>Type</th>
+          <th>Latest Status</th>
+          <th>Last Run</th>
+          <th class="text-center">Enabled</th>
+          <th class="text-center">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for check in checks %}
+          {% set r = check.latest_result %}
+          {% set status = r.status if r else 'unknown' %}
+          {% set sc = {'ok':'success','warning':'warning','critical':'danger','unknown':'secondary'}.get(status, 'secondary') %}
+        <tr>
+          <td>
+            <strong>{{ check.name }}</strong>
+            {% if check.description %}
+              <br><small class="text-muted">{{ check.description }}</small>
+            {% endif %}
+          </td>
+          <td>{{ check.application.name }}</td>
+          <td>
+            <span class="badge badge-light border">
+              {{ check.check_type | replace('_',' ') | title }}
+            </span>
+          </td>
+          <td>
+            <span class="badge badge-{{ sc }}">{{ status | upper }}</span>
+            {% if r %}
+              <br><small class="text-muted">{{ r.message | truncate(60) if r.message else '' }}</small>
+            {% endif %}
+          </td>
+          <td class="small text-muted">{{ r.executed_at_local if r else '—' }}</td>
+          <td class="text-center">
+            <button class="btn btn-sm btn-toggle-check {% if check.enabled %}btn-success{% else %}btn-outline-secondary{% endif %}"
+                    data-check-id="{{ check.id }}"
+                    title="{{ 'Disable' if check.enabled else 'Enable' }} this check">
+              <i class="fas fa-{% if check.enabled %}toggle-on{% else %}toggle-off{% endif %}"></i>
+            </button>
+          </td>
+          <td class="text-center text-nowrap">
+            <a href="{{ url_for('checks.edit', check_id=check.id) }}"
+               class="btn btn-sm btn-outline-secondary mr-1" title="Edit">
+              <i class="fas fa-edit"></i>
+            </a>
+            <a href="{{ url_for('history.check_detail', check_id=check.id) }}"
+               class="btn btn-sm btn-outline-info mr-1" title="View history">
+              <i class="fas fa-history"></i>
+            </a>
+            <form method="post" action="{{ url_for('checks.delete', check_id=check.id) }}"
+                  class="d-inline" onsubmit="return confirmDelete('{{ check.name }}')">
+              <button type="submit" class="btn btn-sm btn-outline-danger">
+                <i class="fas fa-trash"></i>
+              </button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="alert alert-info">
+  No checks configured.
+  {% if not applications_exist %}
+    First <a href="{{ url_for('applications.new') }}">create an application</a>, then
+  {% endif %}
+  <a href="{{ url_for('checks.new') }}">add a check</a>.
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.querySelectorAll('.btn-toggle-check').forEach(function(btn) {
+  btn.addEventListener('click', function() {
+    var id = this.dataset.checkId;
+    var self = this;
+    fetch('/checks/' + id + '/toggle', {method: 'POST'})
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
+        var icon = self.querySelector('i');
+        if (data.enabled) {
+          self.className = 'btn btn-sm btn-success btn-toggle-check';
+          icon.className = 'fas fa-toggle-on';
+          self.title = 'Disable this check';
+        } else {
+          self.className = 'btn btn-sm btn-outline-secondary btn-toggle-check';
+          icon.className = 'fas fa-toggle-off';
+          self.title = 'Enable this check';
+        }
+      });
+  });
+});
+</script>
+{% endblock %}

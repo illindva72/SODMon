@@ -1,0 +1,245 @@
+{% extends 'base.html' %}
+{% block title %}{{ 'Edit Check' if check else 'New Check' }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8 col-md-10">
+    <div class="card shadow-sm">
+      <div class="card-header">
+        <h6 class="mb-0">
+          <i class="fas fa-tasks mr-2"></i>
+          {{ 'Edit Check' if check else 'New Health Check' }}
+        </h6>
+      </div>
+      <div class="card-body">
+        <form method="post" id="check-form">
+
+          <!-- ===== Common Fields ===== -->
+          <div class="form-row">
+            <div class="form-group col-md-6">
+              <label for="application_id">Application <span class="text-danger">*</span></label>
+              <select class="form-control" id="application_id" name="application_id" required>
+                <option value="">— Select Application —</option>
+                {% for app in applications %}
+                  <option value="{{ app.id }}"
+                    {% if check and check.application_id == app.id %}selected{% endif %}>
+                    {{ app.name }}
+                  </option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="form-group col-md-6">
+              <label for="check_type">Check Type <span class="text-danger">*</span></label>
+              <select class="form-control" id="check_type" name="check_type" required>
+                <option value="">— Select Type —</option>
+                {% for key, label in check_types.items() %}
+                  <option value="{{ key }}"
+                    {% if check and check.check_type == key %}selected{% endif %}>
+                    {{ label }}
+                  </option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="name">Check Name <span class="text-danger">*</span></label>
+            <input type="text" class="form-control" id="name" name="name" required maxlength="200"
+                   value="{{ check.name if check else '' }}"
+                   placeholder="e.g. Payroll Batch Log Error Check">
+          </div>
+
+          <div class="form-group">
+            <label for="description">Description</label>
+            <input type="text" class="form-control" id="description" name="description"
+                   maxlength="500" value="{{ check.description if check else '' }}"
+                   placeholder="Optional – describe what this check monitors">
+          </div>
+
+          <div class="form-row">
+            <div class="form-group col-md-6">
+              <label for="interval_seconds">Check Interval (seconds)</label>
+              <input type="number" class="form-control" id="interval_seconds"
+                     name="interval_seconds" min="60" max="86400"
+                     value="{{ check.interval_seconds if check else 300 }}">
+              <small class="form-text text-muted">
+                Used when scheduling via <code>flask run-checks</code> cron job.
+              </small>
+            </div>
+            <div class="form-group col-md-6 d-flex align-items-end pb-3">
+              <div class="custom-control custom-switch">
+                <input type="checkbox" class="custom-control-input" id="enabled" name="enabled"
+                       {% if not check or check.enabled %}checked{% endif %}>
+                <label class="custom-control-label" for="enabled">Enabled</label>
+              </div>
+            </div>
+          </div>
+
+          <hr>
+          <h6 class="text-muted mb-3">
+            <i class="fas fa-cog mr-1"></i>Check Configuration
+            <small id="type-hint" class="ml-2"></small>
+          </h6>
+
+          <!-- ===== Dynamic Config Fields (rendered by JS) ===== -->
+          <div id="config-fields-container">
+            <div id="no-type-msg" class="alert alert-secondary">
+              Select a check type above to see its configuration options.
+            </div>
+          </div>
+
+          <!-- ===== Existing config values (for edit) ===== -->
+          <div id="existing-config" class="d-none"
+               data-config="{{ check.config_json if check else '{}' }}"
+               data-type="{{ check.check_type if check else '' }}"></div>
+
+          <hr>
+          <div class="d-flex justify-content-end">
+            <a href="{{ url_for('checks.index') }}" class="btn btn-secondary mr-2">Cancel</a>
+            <button type="submit" class="btn btn-primary">
+              <i class="fas fa-save mr-1"></i>
+              {{ 'Save Changes' if check else 'Create Check' }}
+            </button>
+          </div>
+
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// ---- Field descriptor data from server ----
+var CHECK_TYPE_FIELDS = {{ fields_json | safe }};
+var SSH_HOSTS = [
+  {% for h in ssh_hosts %}
+  {id: "{{ h.id }}", name: "{{ h.name }}", hostname: "{{ h.hostname }}"},
+  {% endfor %}
+];
+
+// ---- Restore existing config values on edit ----
+var existingEl = document.getElementById('existing-config');
+var existingConfig = {};
+var existingType = existingEl.dataset.type || '';
+try { existingConfig = JSON.parse(existingEl.dataset.config || '{}'); } catch(e) {}
+
+function renderFields(typeKey) {
+  var container = document.getElementById('config-fields-container');
+  var noMsg = document.getElementById('no-type-msg');
+  var hint = document.getElementById('type-hint');
+
+  if (!typeKey || !CHECK_TYPE_FIELDS[typeKey]) {
+    container.innerHTML = '';
+    if (noMsg) { noMsg.style.display = ''; container.appendChild(noMsg); }
+    hint.textContent = '';
+    return;
+  }
+
+  if (noMsg) noMsg.style.display = 'none';
+  hint.textContent = '(' + typeKey.replace(/_/g,' ') + ')';
+
+  var fields = CHECK_TYPE_FIELDS[typeKey];
+  var html = '';
+
+  fields.forEach(function(field) {
+    var fieldId = 'config_' + field.name;
+    var isEdit = (typeKey === existingType);
+    var existVal = isEdit ? (existingConfig[field.name] || field['default'] || '') : (field['default'] || '');
+
+    var dependsAttr = '';
+    if (field.depends_on) {
+      var depKey = Object.keys(field.depends_on)[0];
+      var depVal = field.depends_on[depKey];
+      dependsAttr = ' data-depends-on="config_' + depKey + '" data-depends-value="' + depVal + '"';
+    }
+
+    html += '<div class="form-group config-field" id="wrapper_' + fieldId + '"' + dependsAttr + '>';
+    html += '<label for="' + fieldId + '">' + field.label;
+    if (field.required) html += ' <span class="text-danger">*</span>';
+    html += '</label>';
+
+    if (field.type === 'select') {
+      html += '<select class="form-control" id="' + fieldId + '" name="' + fieldId + '">';
+      html += '<option value="">— Select —</option>';
+      (field.options || []).forEach(function(opt) {
+        var sel = (existVal === opt[0]) ? ' selected' : '';
+        html += '<option value="' + opt[0] + '"' + sel + '>' + opt[1] + '</option>';
+      });
+      html += '</select>';
+    } else if (field.type === 'ssh_host_select') {
+      html += '<select class="form-control" id="' + fieldId + '" name="' + fieldId + '">';
+      html += '<option value="">— Select SSH Host —</option>';
+      SSH_HOSTS.forEach(function(h) {
+        var sel = (existVal == h.id) ? ' selected' : '';
+        html += '<option value="' + h.id + '"' + sel + '>' + h.name + ' (' + h.hostname + ')' + '</option>';
+      });
+      html += '</select>';
+    } else if (field.type === 'textarea') {
+      html += '<textarea class="form-control" id="' + fieldId + '" name="' + fieldId
+            + '" rows="3">' + existVal + '</textarea>';
+    } else {
+      var inputType = (field.type === 'number') ? 'number' : 'text';
+      html += '<input type="' + inputType + '" class="form-control" id="' + fieldId
+            + '" name="' + fieldId + '" value="' + existVal + '">';
+    }
+
+    if (field.help_text) {
+      html += '<small class="form-text text-muted">' + field.help_text + '</small>';
+    }
+    html += '</div>';
+  });
+
+  container.innerHTML = html;
+  updateDependentFields(typeKey);
+  attachDependencyListeners(typeKey);
+}
+
+function updateDependentFields(typeKey) {
+  var fields = CHECK_TYPE_FIELDS[typeKey] || [];
+  fields.forEach(function(field) {
+    if (!field.depends_on) return;
+    var depKey = Object.keys(field.depends_on)[0];
+    var depVal = field.depends_on[depKey];
+    var depEl = document.getElementById('config_' + depKey);
+    var wrapper = document.getElementById('wrapper_config_' + field.name);
+    if (!wrapper) return;
+    var currentVal = depEl ? depEl.value : '';
+    wrapper.style.display = (currentVal === depVal) ? '' : 'none';
+  });
+}
+
+function attachDependencyListeners(typeKey) {
+  var fields = CHECK_TYPE_FIELDS[typeKey] || [];
+  var depFields = [];
+  fields.forEach(function(f) {
+    if (f.depends_on) {
+      var depKey = Object.keys(f.depends_on)[0];
+      if (depFields.indexOf(depKey) === -1) depFields.push(depKey);
+    }
+  });
+  depFields.forEach(function(depKey) {
+    var el = document.getElementById('config_' + depKey);
+    if (el) {
+      el.addEventListener('change', function() { updateDependentFields(typeKey); });
+    }
+  });
+}
+
+// ---- Wire up check_type selector ----
+var typeSelect = document.getElementById('check_type');
+typeSelect.addEventListener('change', function() {
+  existingConfig = {};   // reset on type change
+  existingType = '';
+  renderFields(this.value);
+});
+
+// ---- On page load (edit mode) ----
+if (existingType) {
+  renderFields(existingType);
+} else if (typeSelect.value) {
+  renderFields(typeSelect.value);
+}
+</script>
+{% endblock %}

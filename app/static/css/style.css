@@ -1,0 +1,35 @@
+/* ========================================================
+   SODMon – custom styles
+   Bootstrap 4 is the primary framework; this file adds
+   minor tweaks only.
+   ======================================================== */
+
+/* ---- Left border accent on application cards ---- */
+.border-left-success  { border-left: 4px solid #28a745 !important; }
+.border-left-warning  { border-left: 4px solid #ffc107 !important; }
+.border-left-danger   { border-left: 4px solid #dc3545 !important; }
+.border-left-secondary{ border-left: 4px solid #6c757d !important; }
+.border-left-ok       { border-left: 4px solid #28a745 !important; }
+
+/* ---- Dashboard status banner padding ---- */
+.alert h4 { font-size: 1.1rem; }
+
+/* ---- Tighten table rows on dashboard ---- */
+.table-sm td, .table-sm th { padding: 0.4rem 0.5rem; }
+
+/* ---- Pre blocks in details / history ---- */
+pre.small { font-size: 0.78rem; }
+
+/* ---- Footer ---- */
+.footer { position: relative; bottom: 0; width: 100%; }
+
+/* ---- Status badge sizing ---- */
+.check-status-badge { font-size: 0.78rem; min-width: 68px; display: inline-block; text-align: center; }
+
+/* ---- Spinner alignment ---- */
+#run-all-progress .progress { margin-bottom: 0; }
+
+/* ---- Responsive display-4 on small screens ---- */
+@media (max-width: 576px) {
+  .display-4 { font-size: 2rem !important; }
+}

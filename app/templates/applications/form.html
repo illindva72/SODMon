@@ -1,0 +1,39 @@
+{% extends 'base.html' %}
+{% block title %}{{ 'Edit Application' if app else 'New Application' }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-6 col-md-8">
+    <div class="card shadow-sm">
+      <div class="card-header">
+        <h6 class="mb-0">
+          <i class="fas fa-cubes mr-2"></i>
+          {{ 'Edit Application' if app else 'New Application' }}
+        </h6>
+      </div>
+      <div class="card-body">
+        <form method="post">
+          <div class="form-group">
+            <label for="name">Application Name <span class="text-danger">*</span></label>
+            <input type="text" class="form-control" id="name" name="name"
+                   value="{{ app.name if app else '' }}" required maxlength="100"
+                   placeholder="e.g. Payroll Batch, ERP System">
+          </div>
+          <div class="form-group">
+            <label for="description">Description</label>
+            <textarea class="form-control" id="description" name="description"
+                      rows="3" maxlength="500"
+                      placeholder="Optional description">{{ app.description if app else '' }}</textarea>
+          </div>
+          <div class="d-flex justify-content-end">
+            <a href="{{ url_for('applications.index') }}" class="btn btn-secondary mr-2">Cancel</a>
+            <button type="submit" class="btn btn-primary">
+              <i class="fas fa-save mr-1"></i>{{ 'Save Changes' if app else 'Create Application' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

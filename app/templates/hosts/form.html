@@ -1,0 +1,124 @@
+{% extends 'base.html' %}
+{% block title %}{{ 'Edit SSH Host' if host else 'Add SSH Host' }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-6 col-md-8">
+    <div class="card shadow-sm">
+      <div class="card-header">
+        <h6 class="mb-0">
+          <i class="fas fa-server mr-2"></i>
+          {{ 'Edit SSH Host' if host else 'Add SSH Host' }}
+        </h6>
+      </div>
+      <div class="card-body">
+        <form method="post">
+          <div class="form-group">
+            <label for="name">Alias / Name <span class="text-danger">*</span></label>
+            <input type="text" class="form-control" id="name" name="name"
+                   value="{{ host.name if host else '' }}" required maxlength="100"
+                   placeholder="e.g. prod-appserver-01">
+            <small class="form-text text-muted">A short friendly name used in check configs.</small>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group col-md-9">
+              <label for="hostname">Hostname / IP <span class="text-danger">*</span></label>
+              <input type="text" class="form-control" id="hostname" name="hostname"
+                     value="{{ host.hostname if host else '' }}" required maxlength="255"
+                     placeholder="192.168.1.10 or server.example.com">
+            </div>
+            <div class="form-group col-md-3">
+              <label for="port">Port</label>
+              <input type="number" class="form-control" id="port" name="port"
+                     value="{{ host.port if host else 22 }}" min="1" max="65535">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="username">Username <span class="text-danger">*</span></label>
+            <input type="text" class="form-control" id="username" name="username"
+                   value="{{ host.username if host else '' }}" required maxlength="100"
+                   placeholder="e.g. monuser">
+          </div>
+
+          <div class="form-group">
+            <label>Authentication Type <span class="text-danger">*</span></label>
+            <div>
+              <div class="form-check form-check-inline">
+                <input class="form-check-input" type="radio" name="auth_type" id="auth-key"
+                       value="key" {% if not host or host.auth_type == 'key' %}checked{% endif %}>
+                <label class="form-check-label" for="auth-key">
+                  <i class="fas fa-key mr-1 text-success"></i>SSH Key (recommended)
+                </label>
+              </div>
+              <div class="form-check form-check-inline">
+                <input class="form-check-input" type="radio" name="auth_type" id="auth-password"
+                       value="password" {% if host and host.auth_type == 'password' %}checked{% endif %}>
+                <label class="form-check-label" for="auth-password">
+                  <i class="fas fa-lock mr-1 text-warning"></i>Password
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div id="key-fields">
+            <div class="form-group">
+              <label for="key_path">Private Key Path</label>
+              <input type="text" class="form-control" id="key_path" name="key_path"
+                     value="{{ host.key_path if host and host.key_path else '' }}"
+                     placeholder="/home/monuser/.ssh/id_rsa">
+              <small class="form-text text-muted">
+                Absolute path on this server to the private key file.
+              </small>
+            </div>
+          </div>
+
+          <div id="password-fields" class="d-none">
+            <div class="form-group">
+              <label for="password">Password</label>
+              <input type="password" class="form-control" id="password" name="password"
+                     placeholder="{{ 'Leave blank to keep existing' if host else 'Enter password' }}">
+              <small class="form-text text-warning">
+                <i class="fas fa-exclamation-triangle mr-1"></i>
+                Password is stored unencrypted. Use only on secured internal networks.
+              </small>
+            </div>
+          </div>
+
+          <div class="d-flex justify-content-end">
+            <a href="{{ url_for('hosts.index') }}" class="btn btn-secondary mr-2">Cancel</a>
+            <button type="submit" class="btn btn-primary">
+              <i class="fas fa-save mr-1"></i>{{ 'Save Changes' if host else 'Add Host' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+  var radios = document.querySelectorAll('input[name="auth_type"]');
+  var keyFields = document.getElementById('key-fields');
+  var passFields = document.getElementById('password-fields');
+
+  function toggle() {
+    var val = document.querySelector('input[name="auth_type"]:checked').value;
+    if (val === 'key') {
+      keyFields.classList.remove('d-none');
+      passFields.classList.add('d-none');
+    } else {
+      keyFields.classList.add('d-none');
+      passFields.classList.remove('d-none');
+    }
+  }
+
+  radios.forEach(function(r) { r.addEventListener('change', toggle); });
+  toggle();
+})();
+</script>
+{% endblock %}

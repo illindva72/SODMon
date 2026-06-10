@@ -1,0 +1,217 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+
+<!-- ===== Overall Status Banner ===== -->
+{% set status_colors = {'ok': 'success', 'warning': 'warning', 'critical': 'danger', 'unknown': 'secondary'} %}
+{% set status_icons  = {'ok': 'check-circle', 'warning': 'exclamation-triangle', 'critical': 'times-circle', 'unknown': 'question-circle'} %}
+{% set overall_color = status_colors.get(overall_status, 'secondary') %}
+{% set overall_icon  = status_icons.get(overall_status, 'question-circle') %}
+
+<div class="alert alert-{{ overall_color }} d-flex align-items-center justify-content-between py-3 shadow-sm mb-3" role="alert">
+  <h4 class="mb-0">
+    <i class="fas fa-{{ overall_icon }} mr-2"></i>
+    Overall Status: <strong>{{ overall_status | upper }}</strong>
+  </h4>
+  <div class="d-flex align-items-center">
+    <span class="mr-3 text-muted small">Last refreshed: {{ now.strftime('%Y-%m-%d %H:%M:%S') }} UTC</span>
+    <button id="btn-run-all" class="btn btn-dark btn-sm mr-2"
+            title="Execute all enabled checks now">
+      <i class="fas fa-play mr-1"></i>Run All Checks
+    </button>
+    <a href="{{ url_for('dashboard.index') }}" class="btn btn-outline-secondary btn-sm">
+      <i class="fas fa-sync-alt mr-1"></i>Refresh
+    </a>
+  </div>
+</div>
+
+<!-- ===== Summary Tiles ===== -->
+<div class="row mb-4">
+  <div class="col-6 col-md-3 mb-2">
+    <div class="card border-0 shadow-sm text-center h-100">
+      <div class="card-body py-3">
+        <div class="display-4 font-weight-bold text-dark">{{ total }}</div>
+        <div class="text-muted small text-uppercase">Total Checks</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3 mb-2">
+    <div class="card border-0 shadow-sm text-center h-100 bg-ok-tile">
+      <div class="card-body py-3">
+        <div class="display-4 font-weight-bold text-success">{{ ok_cnt }}</div>
+        <div class="text-muted small text-uppercase"><i class="fas fa-check mr-1 text-success"></i>OK</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3 mb-2">
+    <div class="card border-0 shadow-sm text-center h-100">
+      <div class="card-body py-3">
+        <div class="display-4 font-weight-bold text-warning">{{ warning_cnt }}</div>
+        <div class="text-muted small text-uppercase"><i class="fas fa-exclamation-triangle mr-1 text-warning"></i>Warning</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3 mb-2">
+    <div class="card border-0 shadow-sm text-center h-100">
+      <div class="card-body py-3">
+        <div class="display-4 font-weight-bold text-danger">{{ critical_cnt }}</div>
+        <div class="text-muted small text-uppercase"><i class="fas fa-times-circle mr-1 text-danger"></i>Critical</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Run-all progress bar ===== -->
+<div id="run-all-progress" class="d-none mb-3">
+  <div class="progress" style="height:6px">
+    <div class="progress-bar progress-bar-striped progress-bar-animated bg-info w-100"></div>
+  </div>
+  <small class="text-muted">Running all checks…</small>
+</div>
+
+<!-- ===== Application Cards ===== -->
+{% if app_data %}
+  {% for item in app_data %}
+    {% set app_color = status_colors.get(item.status, 'secondary') %}
+    <div class="card mb-3 shadow-sm border-left-{{ app_color }}">
+      <div class="card-header d-flex justify-content-between align-items-center py-2">
+        <h6 class="mb-0">
+          <span class="badge badge-{{ app_color }} mr-2">{{ item.status | upper }}</span>
+          <i class="fas fa-cube mr-1"></i>
+          <strong>{{ item.application.name }}</strong>
+          {% if item.application.description %}
+            <small class="text-muted ml-2">{{ item.application.description }}</small>
+          {% endif %}
+        </h6>
+        <small class="text-muted">{{ item.checks | length }} check(s)</small>
+      </div>
+      <div class="card-body p-0">
+        <table class="table table-sm table-hover mb-0">
+          <thead class="thead-light">
+            <tr>
+              <th style="width:34%">Check Name</th>
+              <th style="width:10%">Status</th>
+              <th>Message</th>
+              <th style="width:14%">Last Run</th>
+              <th style="width:8%" class="text-center">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in item.checks %}
+              {% set r = row.result %}
+              {% set status = r.status if r else 'unknown' %}
+              {% set sc = status_colors.get(status, 'secondary') %}
+              <tr id="check-row-{{ row.check.id }}" class="check-row">
+                <td>
+                  <a href="{{ url_for('history.check_detail', check_id=row.check.id) }}"
+                     class="text-dark font-weight-bold" title="{{ row.check.description or '' }}">
+                    {{ row.check.name }}
+                  </a>
+                  <br>
+                  <small class="text-muted badge badge-light">{{ row.check.check_type | replace('_', ' ') | title }}</small>
+                </td>
+                <td>
+                  <span class="badge badge-{{ sc }} check-status-badge" id="badge-{{ row.check.id }}">
+                    {{ status | upper }}
+                  </span>
+                </td>
+                <td>
+                  <span class="check-message" id="msg-{{ row.check.id }}">
+                    {{ r.message if r else '—' }}
+                  </span>
+                  {% if r and r.details %}
+                    <button class="btn btn-link btn-sm py-0 px-1 text-muted"
+                            data-toggle="collapse"
+                            data-target="#details-{{ r.id }}"
+                            title="Show details">
+                      <i class="fas fa-info-circle"></i>
+                    </button>
+                    <div class="collapse mt-1" id="details-{{ r.id }}">
+                      <pre class="small bg-light p-2 rounded" style="max-height:150px;overflow:auto">{{ r.details | tojson(indent=2) }}</pre>
+                    </div>
+                  {% endif %}
+                </td>
+                <td class="small text-muted" id="ts-{{ row.check.id }}">
+                  {{ r.executed_at_local if r else '—' }}
+                </td>
+                <td class="text-center">
+                  <button class="btn btn-sm btn-outline-primary btn-run-check"
+                          data-check-id="{{ row.check.id }}"
+                          title="Run this check now">
+                    <i class="fas fa-play"></i>
+                  </button>
+                  <a href="{{ url_for('checks.edit', check_id=row.check.id) }}"
+                     class="btn btn-sm btn-outline-secondary" title="Edit">
+                    <i class="fas fa-edit"></i>
+                  </a>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endfor %}
+{% else %}
+  <div class="alert alert-info">
+    <i class="fas fa-info-circle mr-2"></i>
+    No applications with enabled checks found.
+    <a href="{{ url_for('applications.new') }}">Create an application</a> to get started.
+  </div>
+{% endif %}
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// ---- Run single check ----
+document.querySelectorAll('.btn-run-check').forEach(function(btn) {
+  btn.addEventListener('click', function() {
+    var id = this.dataset.checkId;
+    var icon = this.querySelector('i');
+    icon.className = 'fas fa-spinner fa-spin';
+    this.disabled = true;
+    var self = this;
+    fetch('/run/' + id, {method: 'POST', headers: {'X-Requested-With': 'XMLHttpRequest'}})
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
+        var badge = document.getElementById('badge-' + id);
+        var msg   = document.getElementById('msg-' + id);
+        var ts    = document.getElementById('ts-' + id);
+        if (badge) {
+          badge.textContent = data.status.toUpperCase();
+          badge.className = 'badge badge-' + data.status_class + ' check-status-badge';
+        }
+        if (msg) msg.textContent = data.message || '';
+        if (ts)  ts.textContent  = data.executed_at || '';
+      })
+      .catch(function(e) { alert('Error running check: ' + e); })
+      .finally(function() {
+        icon.className = 'fas fa-play';
+        self.disabled = false;
+      });
+  });
+});
+
+// ---- Run all checks ----
+document.getElementById('btn-run-all').addEventListener('click', function() {
+  var bar = document.getElementById('run-all-progress');
+  bar.classList.remove('d-none');
+  this.disabled = true;
+  var self = this;
+  fetch('/run-all', {method: 'POST', headers: {'X-Requested-With': 'XMLHttpRequest'}})
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      bar.classList.add('d-none');
+      // Reload page to reflect updated statuses
+      location.reload();
+    })
+    .catch(function(e) {
+      bar.classList.add('d-none');
+      alert('Error: ' + e);
+      self.disabled = false;
+    });
+});
+</script>
+{% endblock %}

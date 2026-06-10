@@ -1,0 +1,115 @@
+{% extends 'base.html' %}
+{% block title %}SSH Hosts{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h5 class="mb-0"><i class="fas fa-server mr-2"></i>SSH Hosts</h5>
+  <a href="{{ url_for('hosts.new') }}" class="btn btn-primary btn-sm">
+    <i class="fas fa-plus mr-1"></i>Add SSH Host
+  </a>
+</div>
+
+<div class="alert alert-warning py-2 small">
+  <i class="fas fa-shield-alt mr-1"></i>
+  Key-based authentication is strongly recommended over password auth for security.
+</div>
+
+{% if hosts %}
+<div class="card shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-hover mb-0">
+      <thead class="thead-light">
+        <tr>
+          <th>Alias</th>
+          <th>Hostname / IP</th>
+          <th>Port</th>
+          <th>Username</th>
+          <th>Auth Type</th>
+          <th>Key Path</th>
+          <th class="text-center">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for host in hosts %}
+        <tr>
+          <td class="font-weight-bold">{{ host.name }}</td>
+          <td><code>{{ host.hostname }}</code></td>
+          <td>{{ host.port }}</td>
+          <td><code>{{ host.username }}</code></td>
+          <td>
+            {% if host.auth_type == 'key' %}
+              <span class="badge badge-success"><i class="fas fa-key mr-1"></i>Key</span>
+            {% else %}
+              <span class="badge badge-warning"><i class="fas fa-lock mr-1"></i>Password</span>
+            {% endif %}
+          </td>
+          <td class="small text-muted">{{ host.key_path or '—' }}</td>
+          <td class="text-center text-nowrap">
+            <button class="btn btn-sm btn-outline-info btn-test-host mr-1"
+                    data-host-id="{{ host.id }}" title="Test connection">
+              <i class="fas fa-plug"></i>
+            </button>
+            <a href="{{ url_for('hosts.edit', host_id=host.id) }}"
+               class="btn btn-sm btn-outline-secondary mr-1">
+              <i class="fas fa-edit"></i>
+            </a>
+            <form method="post" action="{{ url_for('hosts.delete', host_id=host.id) }}"
+                  class="d-inline" onsubmit="return confirmDelete('{{ host.name }}')">
+              <button type="submit" class="btn btn-sm btn-outline-danger">
+                <i class="fas fa-trash"></i>
+              </button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="alert alert-info">
+  No SSH hosts configured yet.
+  <a href="{{ url_for('hosts.new') }}">Add a host</a> to enable remote checks.
+</div>
+{% endif %}
+
+<!-- Connection test result modal -->
+<div class="modal fade" id="testModal" tabindex="-1" role="dialog">
+  <div class="modal-dialog" role="document">
+    <div class="modal-content">
+      <div class="modal-header py-2">
+        <h6 class="modal-title"><i class="fas fa-plug mr-2"></i>Connection Test</h6>
+        <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+      </div>
+      <div class="modal-body" id="testModalBody">
+        <div class="text-center"><i class="fas fa-spinner fa-spin fa-2x"></i></div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.querySelectorAll('.btn-test-host').forEach(function(btn) {
+  btn.addEventListener('click', function() {
+    var id = this.dataset.hostId;
+    var body = document.getElementById('testModalBody');
+    body.innerHTML = '<div class="text-center"><i class="fas fa-spinner fa-spin fa-2x text-info"></i><p class="mt-2 text-muted">Testing connection…</p></div>';
+    $('#testModal').modal('show');
+    fetch('/hosts/' + id + '/test', {method: 'POST'})
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
+        if (data.status === 'ok') {
+          body.innerHTML = '<div class="alert alert-success mb-0"><i class="fas fa-check-circle mr-2"></i>' + data.message + '</div>';
+        } else {
+          body.innerHTML = '<div class="alert alert-danger mb-0"><i class="fas fa-times-circle mr-2"></i>' + data.message + '</div>';
+        }
+      })
+      .catch(function(e) {
+        body.innerHTML = '<div class="alert alert-danger mb-0">Request failed: ' + e + '</div>';
+      });
+  });
+});
+</script>
+{% endblock %}
